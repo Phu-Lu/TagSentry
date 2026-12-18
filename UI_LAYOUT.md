@@ -15,13 +15,15 @@ Placeholders in `[brackets]` are filled from live data; the demo never ships fak
 | Locations  |                                                              |
 | Orders     |                                                              |
 | History    |                                                              |
+| ---------- |                                                              |
+| Reader     |                                                              |
 +------------+--------------------------------------------------------------+
 ```
 
 | Element | Spec |
 |---|---|
 | Sidebar | 140px wide, **light** background (surface-1), hairline right border, secondary-colored text. Active item: light accent tint, accent text, 3px accent left border. Dark sidebar was rejected as too dark. |
-| Top bar | Breadcrumb (left, flexible), chip "Reader at: [Location]" (accent), chip reader status (green online / red offline). Same bar on every page. |
+| Top bar | Breadcrumb (left, flexible), chip "Reader at: [Location]" (accent), chip reader status (green online / red offline), opens the Reader page; chip MQTT status (shown only when something is wrong). Then a "Settings" button. Same bar on every page. |
 | Content | Padding 12px. One page visible at a time, switched from the sidebar. |
 | Theme | Follows the system light/dark mode through CSS variables. No hardcoded text colors. |
 
@@ -73,12 +75,23 @@ Modeled on the Senitron Transfer-slip screen.
 | Rule | Behavior |
 |---|---|
 | Scanned column | Large number (Senitron style), one row per order line plus one row per exception tag. |
-| Start / Stop | Start sets the active order and starts the reader. Stop pauses reading. |
+| Start / Stop | Start sets the active order and starts the reader. Stop pauses reading. The button to press next has the color: Start green while stopped, Stop red while reading. A chip beside them says Starting, Reader connecting, Reading RFID and Bluetooth, Stopped or Reader not reachable. |
 | Commit | Locks the order: `COMPLETED` if every line is done and there are no exceptions, otherwise `DISCREPANCY`. |
 | Alert banner | Red for Unknown / Unexpected, amber for Over-counted, wrong-location shows the item's Home. |
 | Direction | Last direction chip (In / Out) from the Directionality Data App. |
 
 Data: `db.evaluate_order()`, `db.commit_order()`, live events over Socket.IO.
+
+The live card has two tabs, RFID and Bluetooth (with a "Beacons only" filter). The action bar also has the scan type;
+everything else about the reader is on the Reader page.
+Rows keep their place while reads come in; a row not seen for 10 seconds is dimmed.
+
+### Reader page
+
+Not signed in: one small card with IP and password. Signed in: a header (reader, status chips, Undo set-up, Refresh, Other
+reader), a yellow box if the data goes elsewhere, the reader information (live), two cards (Reading, MQTT connection), the table of the four interfaces, then
+folded groups (batching and buffer, heartbeat and warnings, JSON). One "Save and start" stays visible at the bottom.
+The question "Send this reader to TagSentry?" appears once per reader while the app is open.
 
 ## 4. Assets
 
@@ -153,4 +166,4 @@ Data: `db.query_events()`, `db.asset_history()`.
 
 - Backend: Flask + Socket.IO, SQLite (`db.py`). The existing `/rfid` receiver, heartbeat, GPI handling and reader start/stop/status polling stay and feed `db.ingest_tag()`.
 - UI labels in English. The UI is built last, after the API.
-- Out of scope for now: LLRP/MQTT, GPO control from the app (relay later), SKU layer, Excel import, user roles.
+- Out of scope for now: LLRP, GPO control from the app (relay later), SKU layer, Excel import, user roles.

@@ -1,23 +1,59 @@
 # TagSentry: RFID Gate Control
 
-A live demo for Zebra fixed readers (FX7500 / FX9600). It reads real tags at a gate, tells
-you which way they moved (In / Out), reconciles them against an order, and warns when an
-asset is in the wrong place, including where it belongs.
+A live demo for Zebra fixed readers (FX7500, FX9600, FXR60, FXR90). It reads real tags at a gate, tells you which way they
+moved (In / Out), reconciles them against an order, and warns when an asset is in the wrong place, including where it belongs.
 
-No fake data: assets are registered on screen from real tags during the demo.
+The reader is set up from the app: enter its IP and password once, press Apply, and tags arrive. No fake data: assets are
+registered on screen from real tags during the demo.
 
-## Project status
+## Quick start
 
-| Part | File | Status |
-|---|---|---|
-| Data layer (SQLite, ingest filters, order reconciliation, dashboard queries) | `db.py`, `test_db.py` | Done, self-tested |
-| UI layout spec (6 screens, light sidebar, Senitron-style Gate Portal) | `UI_LAYOUT.md` | Approved |
-| Server: `/rfid` receiver wired to the data layer, REST API, gate control, CSV export | `server.py`, `test_server.py` | Done, tested with simulated reader POSTs |
-| Web UI (six screens, live updates over Socket.IO) | `index.html` | Done, checked in headless Chromium |
-| Alert light/buzzer driven by app logic (USB or network relay) | - | Optional, after UI |
+Needs Windows, Python 3 and a browser. Nothing loads from the internet while it runs, so a demo works offline.
 
-Out of scope: LLRP/MQTT direct connection, GPO control from the PC, SKU layer,
-Excel import, user roles.
+```powershell
+pip install -r requirements.txt
+python server.py
+```
+
+1. Open `http://localhost:7500`.
+2. Open **Reader** in the menu and enter the reader's IP and admin password. They are kept in this browser.
+3. Press **Apply** when asked "Send this reader to TagSentry?". The reader connects in under a minute.
+4. Open **Gate Portal**, press **Start reader** and present a tag.
+
+Allow Python and Mosquitto through the Windows firewall when asked. Another port: `python server.py --port 7600`, or set
+`TAGSENTRY_PORT`. The data is in `gate_demo.db` next to the server (another place: set `GATE_DB`); it is created on the first
+start, and deleting it starts fresh.
+
+## Files
+
+| File | What it is |
+|---|---|
+| `server.py` | Web server: `/rfid` receiver, REST API, reader control, live updates |
+| `db.py` | Data layer (SQLite): filters, order reconciliation, dashboard queries |
+| `mqtt_source.py` | Receives tags, Bluetooth, heartbeats and GPI events over MQTT |
+| `broker.py`, `mosquitto/`, `tagsentry.conf` | Built-in MQTT broker (Eclipse Mosquitto, its licenses are in the folder) |
+| `reader_setup.py` | Reads and writes the reader's connections and settings |
+| `index.html`, `socket.io.min.js` | The whole web UI |
+| `test_*.py` | Tests. They use a temporary database and a simulated reader, never `gate_demo.db` or a real reader |
+| `UI_LAYOUT.md` | Screen-by-screen layout |
+| `Directionality_1.0.0.deb` | Data App for the reader that works out In / Out |
+
+Run the tests after a change:
+
+```powershell
+python test_db.py
+python test_server.py
+python test_mqtt.py
+python test_reader_setup.py
+```
+
+**Tried on a real FXR60:** set-up from the app, Start and Stop, antennas, power, RFID and Bluetooth together, heartbeats,
+batching. **Only tried with a simulated reader:** other models, and a GPI pin changing while the page is open.
+
+**Not included:** direct LLRP connection, GPO control from the PC, SKU layer, Excel import, user roles.
+
+**Do not share `gate_demo.db`:** it holds your data and, if you use your own broker, its password unencrypted. `.gitignore`
+keeps it out of git.
 
 ## Architecture
 
@@ -25,12 +61,14 @@ Excel import, user roles.
 Tag -> Antenna -> Zebra fixed reader
 Reader RFID engine / LLRP layer
 Directionality Data App (on-reader, pyziotc)  -- determines In/Out from 2x GPI
-ZIOT Connector -> HTTP POST (tag data w/ direction, GPI events, heartbeat)
-PC Flask app /rfid  ->  db.ingest_tag()  ->  SQLite (gate_demo.db)
+ZIOT Connector -> MQTT -> built-in broker (port 1883)  ->  mqtt_source.py
+              or -> HTTP POST  ->  PC Flask app /rfid
+              (tags with direction, Bluetooth, GPI events, heartbeats)
+handle_events()  ->  db.ingest_tag()  ->  SQLite (gate_demo.db)
 Socket.IO + REST  ->  Browser UI (Dashboard, Gate Portal, Assets, ...)
 ```
 
-This demo uses Zebra IoT Connector HTTP POST, not a direct PC-side LLRP client.
+This demo uses Zebra IoT Connector (HTTP POST or MQTT), not a direct PC-side LLRP client.
 Direction detection happens **on the reader**, inside the `Directionality` Data
 App, not in the PC app and not as a plain reader config setting.
 
@@ -46,6 +84,7 @@ Do not configure the same GPI trigger in both LLRP GPIO and ZIOT GPIO for this d
 - **Assets**: direct EPC mapping (no SKU layer). Register real tags on screen (name, category, color, size, Home Location) or bulk import from CSV. Each asset can have an optional photo, shown as a thumbnail in Assets and in the Image column of the Gate Portal.
 - **Locations**: warehouses, gates and departments. "Reader is placed at" simulates the reader at another gate or dept.
 - **Orders**: IN or OUT orders with lines by category (count) and/or by specific EPC.
+- **Reader**: live reader information, antennas, power, MQTT connection, heartbeat and batching, all from the app.
 - **History**: filterable event log, CSV export, and a Movement history timeline per asset.
 
 Screen-by-screen wireframes: see `UI_LAYOUT.md`.
@@ -141,36 +180,15 @@ Applied in `ingest_tag()` before anything is stored:
 - A tag sitting in front of the reader is not re-logged until its location, direction or
   order changes, or `event_interval_sec` (default 30 s) has passed.
 
-## Run
-
-In the UI, open Settings (gear icon, top right) and enter the reader IP and password once. They are kept in the browser. The Socket.IO client loads from cdnjs; if the PC is offline the UI falls back to refreshing every 3 seconds.
-
-```powershell
-pip install flask flask-socketio flask-cors requests
-python test_db.py       # data-layer self-test
-python test_server.py   # API test with simulated reader traffic
-python server.py        # listens on port 7500; the console prints the exact URLs to use
-python server.py --port 7600   # another port, if you run several demos (or set TAGSENTRY_PORT)
-```
-
-If Flask-SocketIO refuses Werkzeug, the server start line must include:
-
-```python
-socketio.run(app, host="0.0.0.0", port=port, debug=False, allow_unsafe_werkzeug=True)
-```
-
-The database file is `gate_demo.db` next to the server (override with the `GATE_DB`
-environment variable). Delete it to start fresh.
-
 ## Directionality Data App (on-reader)
 
 `Directionality` is a Python **Data App (DA)** that runs directly on the reader
 via the ZIOT Connector's local app framework (`pyziotc`). It is not a mode you
-toggle in the web UI. It's a package (`Directionality_1_0_0.deb`) you install.
+toggle in the web UI. It's a package (`Directionality_1.0.0.deb`) you install.
 
 ### Install
 
-1. Reader Web UI -> **Apps** tab -> upload `Directionality_1_0_0.deb`.
+1. Reader Web UI -> **Apps** tab -> upload `Directionality_1.0.0.deb`.
 2. The app extracts to `/apps/Directionality_1.0.0/` with `config.ini`,
    `start_Directionality.sh`, `stop_Directionality.sh`.
 3. Start it from the Apps tab (or `start_Directionality.sh`). Check reader
@@ -271,7 +289,11 @@ For a reliable demo light:
 - If the light must follow app logic exactly (order exceptions, wrong location,
   not just raw GPI), use a PC-controlled USB or network relay instead of reader GPO.
 
-## Reader Interface Setup
+## Connecting the reader
+
+MQTT from the Reader page is the easy way (Option 2). HTTP POST needs the PC's IP typed in again whenever it changes.
+
+### Option 1: HTTP POST
 
 In reader Web UI, configure:
 
@@ -283,6 +305,126 @@ In reader Web UI, configure:
 - Format: JSON if available
 
 Management Events are needed if the app should show raw GPI status.
+
+### Option 2: MQTT
+
+Point each reader's tag data at **either** HTTP or MQTT. With both, every read is counted twice in "Tags in range" (the
+event log still skips the repeat).
+
+#### The quick way: the Reader page
+
+Open **Reader** in the menu and enter the reader's IP and admin password once. If the reader sends its tags to another
+program, TagSentry asks **"Send this reader to TagSentry?"**, on this page and when the app is opened. Apply does the rest.
+
+The page has everything about the reader in one place:
+
+| Part | What it sets |
+|---|---|
+| Reader information | Reading or stopped, last heartbeat, model, serial number, firmware, temperature, CPU, memory, power, and a box per GPI and GPO pin (green: HIGH; a ring marks one that just changed). Follows the heartbeats; a GPI change shows at once |
+| Reading | Antennas (a dot marks a connected cable), transmit power, scan type |
+| MQTT connection | Tag data topic, client ID, QoS, keep alive. The other topics follow the tag data topic |
+| Where the reader sends its data now | Read only: broker and topics of the four interfaces, as the reader reports them |
+| Heartbeat and warnings | Heartbeat interval; CPU, RAM and temperature limits |
+| Batching and offline buffer | Batching time and size; how many tags the reader keeps while the network is down |
+| All connection settings as JSON | Read only, logins hidden |
+
+A change to the connection makes the reader connect again (under a minute). The last two groups of numbers do not. If the
+reader corrects a value, a message says so: the FXR60 makes 500 ms of a shorter batching time. **Save and start** does
+everything in one go:
+
+1. If tags or heartbeats do not reach TagSentry yet, it starts the built-in broker (Mosquitto, port 1883) and points the
+   reader's **Tag Data** and **Management Events** interfaces at it (topics `tagsentry/tevents` and `tagsentry/mevents`).
+   Control and Management move too if they use another MQTT broker (for example, left by another tool); unused ones stay
+   unused and cloud services stay as they are. The old settings are saved, and **Undo set-up** on the same page puts them back
+   (the latest changed reader only; antennas and power are not undone). A reader that already sends to TagSentry, by
+   HTTP, the built-in broker or your own broker, is left as it is. So a new reader needs nothing on its own web page.
+2. Writes the antennas and power. If the reader refuses a value, it goes on reading with the old ones and the page says why.
+3. Starts reading. After new tag data settings the reader needs some seconds to connect again (up to about 40 seconds on an
+   FXR60), so the app does not wait: a message tells when it reads.
+
+**Start reader** checks the same thing first. A reader whose tags go somewhere else, a new one for example, is set up the
+same way by itself (tags and heartbeats), then started; a message says so, and Undo set-up is on the Reader page. A reader that
+already sends tags to TagSentry is only started, and the Reader page shows "No heartbeat" if heartbeats are missing.
+
+The page shows the step it is on and the seconds so far. If something is slow, `http://localhost:7500/api/reader/timings` lists
+how long the reader took for each request (the FXR60 needs over 4 seconds just to report its status).
+
+**A new reader, step by step:** connect it to the network and plug in the antenna, open TagSentry, enter the reader's IP and
+password once (Reader page), press Apply. Nothing on the reader's own web page.
+
+Heartbeats come every few seconds, also while the reader is not reading, so TagSentry knows the reader is alive. The
+MQTT status line shows the last one. If Management Events already go to the same broker, TagSentry finds the topic itself.
+
+Mosquitto comes with the app, in the `mosquitto` folder. Without that folder, install it with
+`winget install EclipseFoundation.Mosquitto`. Allow it through the Windows firewall when asked. If any broker already
+runs on port 1883, TagSentry uses that one. The Mosquitto Windows service only accepts this PC by default, so stop it.
+
+The built-in broker has **no password**: anyone on the same network can read the tags, and can send commands to a reader
+whose Control or Management uses it. Use it on demo networks only.
+If this PC gets another IP address, press Start reader and accept the fix.
+
+The FXR60 keeps one login at a time. If another program or the reader's web page logs in, TagSentry logs in again by itself,
+which ends the other login.
+
+#### By hand, or with your own broker
+
+To run Mosquitto yourself, start it with `mosquitto -c tagsentry.conf -v` and this `tagsentry.conf` (no login either):
+
+```text
+listener 1883
+allow_anonymous true
+```
+
+1. Reader Web UI -> **Communication -> Zebra IoT Connector -> Configuration** -> **Add Endpoint**, type **MQTT**.
+2. Fill in the broker's server address and port, protocol TCP (or TLS), a client ID that no other device uses, and
+   the login if the broker needs one. `localhost` would mean the reader itself, so use the broker PC's IP.
+3. Under Topics, note the **tag events** topic, for example `fxr60/tevents`. Click Add.
+4. Select this endpoint for **Tag Data Interface** and click Update. Then connect on the **Connection** page and
+   start reading. Give **every interface its own topic** (tag events, management events, command and response of
+   Management and Control). With one topic for all, the reader answers its own messages in an endless loop.
+5. TagSentry -> Reader -> **Use your own broker**: tick "Receive reads from an MQTT broker", enter the broker
+   host, port and **exactly the same topic**, and Save. The dialog stays open so you can watch the status line.
+   With the built-in broker, Save also sets the topic on the reader you connected before, and starts it.
+
+Menu names can differ a little between reader models and firmware. The broker PC's firewall must allow the port.
+
+| Status line | What to check |
+|---|---|
+| Not connected to the broker: (reason) | Broker address, port, login, TLS. TagSentry keeps retrying by itself. |
+| Connected, but no message yet | The reader is connected and started, the topic is identical (case and leading `/` count), and the antenna ports (below). |
+| Messages arriving, but no tags | The antenna ports, or the topic carries something other than tag data. |
+| Messages arriving, but they are command replies | Several reader interfaces share one topic. Give each its own. |
+| Tags arriving | Working. Shows the read count since MQTT was last started and the time of the last read. |
+
+**Antenna ports:** the ports enabled in the reader must include the port the cable is plugged into. With the cable on
+port 2 and only ports 1, 3 and 6 enabled, MQTT is connected and nothing is ever read.
+
+Good to know:
+
+- With only the tag data topic, a reader that sees no tags sends nothing, so the line stays at "no message yet". For
+  heartbeats and GPI events, select the same endpoint for Management Events Interface too, with its own topic, and press
+  Save on the Reader page once: TagSentry finds that topic and listens to it.
+- The payload is Zebra's Tag Data Events JSON, one object or an array. Antenna and RSSI are optional in it: without them
+  TagSentry records antenna 1 and RSSI 0, so include both in the reader's tag metadata.
+- Native DIRECTIONALITY mode messages (`tagId`) are accepted over MQTT only. Retained messages are ignored.
+- TLS verifies the broker's certificate. For a private CA, install it in the Windows trusted root store first.
+- The password is stored unencrypted in `gate_demo.db`. It is never logged or returned by the API, but do not share
+  the database file.
+
+### Bluetooth (FXR60 and FXR90 only)
+
+These readers can also scan Bluetooth Low Energy. In Gate Portal, choose the scan type next to **Start reader** (RFID, RFID and
+Bluetooth, or Bluetooth) and press Start reader. While the reader is reading, choosing another type changes it at once. TagSentry turns Bluetooth on in the
+reader if it is off, then asks the reader whether it is really scanning. Needs reader firmware 4.0.11 or later. Keep "RFID" for
+other readers.
+
+The live view has two tabs, **RFID** and **Bluetooth**; a green dot means the reader is scanning that type. Any device that
+advertises shows up, including phones, watches and headsets; tick **Beacons only** to hide those. Phones change their address
+often, so one phone can appear as several devices. Bluetooth is not saved, and does not count for assets, orders or alerts.
+
+Bluetooth data (`"type": "BLE_DATA"`) uses the Tag Data interface, so it arrives over the same MQTT topic or HTTP URL as tags.
+
+Tried with a real FXR60: RFID and Bluetooth at the same time. iBeacon, AltBeacon and Eddystone only with sample messages.
 
 ## Troubleshooting
 
@@ -297,8 +439,8 @@ GPI 2 Waiting
 
 Check:
 
-1. Management Events Interface is set to HTTP POST.
-2. URL is `http://<PC_IP>:7500/rfid`.
+1. Management Events go to TagSentry: the Reader page shows a recent heartbeat.
+2. With HTTP POST, the URL is `http://<PC_IP>:7500/rfid`.
 3. GPI physically changes in reader GPIO/status page.
 4. Sensor has correct power and wiring.
 5. Both GPI1 and GPI2 are wired and configured. Directionality needs both,
@@ -321,7 +463,7 @@ Expected for new tags. Unregistered EPCs are logged as `UNKNOWN` and listed unde
 
 ### Delete Test Data
 
-Settings (gear icon) -> "Delete data": clear reads and history only, or clear everything (assets, orders, locations, history). Reader IP and thresholds are kept. Asks for confirmation.
+Settings (top right) -> "Delete data": clear reads and history only, or clear everything (assets, orders, locations, history). Reader IP and thresholds are kept. Asks for confirmation.
 
 ### Tag Is Read but Nothing New Shows Up
 

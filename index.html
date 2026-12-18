@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TagSentry</title>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.2/socket.io.min.js"></script>
+<script src="/socket.io.min.js"></script>
 <style>
 :root{
   --bg:#f3f5f8; --panel:#ffffff; --side:#eceff4; --ink:#15202b; --muted:#5d6b7a; --line:#dde2e8;
@@ -24,6 +24,9 @@ button,input,select,textarea{font:inherit;color:inherit}
 .nav.on{background:var(--accent-bg);color:var(--accent);border-left-color:var(--accent);font-weight:600}
 .nav:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .nav svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.side hr{width:calc(100% - 36px);border:0;border-top:1px solid #cfd6de;margin:10px 18px}
+.top .chip{font-size:13px;padding:5px 12px;border:1px solid transparent} .top .chip.ok{border-color:#a9d9bf} .top .chip.info{border-color:#b5d2ee} .top .chip.err{border-color:#efbdb8} .top .chip.warn{border-color:#ecd291}
+.btn.set{display:inline-flex;align-items:center;gap:7px;font-weight:600} .btn.set svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .main{min-width:0;display:flex;flex-direction:column}
 .top{display:flex;align-items:center;gap:10px;padding:10px 20px;background:#f8fafc;border-bottom:1px solid var(--line);flex-wrap:wrap}
 .crumb{flex:1;color:var(--muted);min-width:120px}
@@ -32,12 +35,20 @@ button,input,select,textarea{font:inherit;color:inherit}
 .chip{display:inline-flex;align-items:center;gap:5px;font-size:12px;padding:2px 9px;border-radius:999px;background:#e9edf2;color:var(--muted);white-space:nowrap;border:0}
 .chip.ok{background:var(--ok-bg);color:var(--ok)} .chip.warn{background:var(--warn-bg);color:var(--warn)}
 .chip.err{background:var(--err-bg);color:var(--err)} .chip.info{background:var(--accent-bg);color:var(--accent)}
-button.chip{cursor:pointer}
+button.chip{cursor:pointer} .chip[hidden]{display:none}
 .btn{border:1px solid #b9c2cd;background:var(--panel);border-radius:6px;padding:6px 14px;cursor:pointer;min-height:34px}
 .btn:hover{background:#f1f4f8} .btn:active{transform:scale(.98)}
 a.btn{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
 .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff} .btn.primary:hover{background:#0a4f95}
 .btn.danger{color:var(--err);border-color:#e3b3af}
+.btn.go{background:var(--ok);border-color:var(--ok);color:#fff;font-weight:600} .btn.go:hover{background:#12623b}
+.btn.stop{background:var(--err);border-color:var(--err);color:#fff;font-weight:600} .btn.stop:hover{background:#8f1d17}
+.btn.dim{color:var(--muted);background:transparent} .btn:disabled{opacity:.6;cursor:default}
+.chip.run{font-size:13px;padding:5px 12px;font-weight:600} .pulse{animation:pulse 1.2s ease-in-out infinite} @keyframes pulse{50%{opacity:.25}}
+.facts{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px 16px} .facts>div{overflow-wrap:anywhere} .facts>div>span:first-child{display:block;font-size:12px;color:var(--muted);margin-bottom:2px}
+.facts .io{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:12px 32px} .facts .io span{display:block;font-size:12px;color:var(--muted);margin-bottom:2px} .io:empty{display:none!important} .pins{display:flex;gap:6px;flex-wrap:wrap}
+.pins b{display:flex;flex-direction:column;align-items:center;justify-content:center;width:46px;height:42px;border:1px solid #b9c2cd;border-radius:6px;color:var(--muted);line-height:1.15}
+.pins small{font-size:10px;font-weight:600} .pins b.high{background:var(--ok-bg);border-color:var(--ok);color:var(--ok)} .pins b.new{box-shadow:0 0 0 3px var(--warn-bg),0 0 0 4px var(--warn)}
 .btn.sm{min-height:28px;padding:3px 10px;font-size:13px}
 .icon{all:unset;cursor:pointer;padding:6px;border-radius:6px;display:inline-flex;color:var(--muted)}
 .icon:hover{background:rgba(0,0,0,.06);color:var(--ink)} .icon svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
@@ -47,11 +58,28 @@ textarea{width:100%;resize:vertical}
 .bar .grow{flex:1}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin-bottom:14px;min-width:0}
 .card h3{margin:0 0 8px;font-size:13px;font-weight:600;color:var(--muted)}
+.tabs{display:flex;gap:4px}
+.tabs button{border:0;border-bottom:2px solid transparent;background:none;padding:6px 12px;cursor:pointer;color:var(--muted);font-weight:600}
+.tabs button[aria-selected=true]{color:var(--accent);border-bottom-color:var(--accent)}
+tr.away td{opacity:.45}
+.ports{display:flex;gap:6px;flex-wrap:wrap}
+.ports label{position:relative} .fld .ports input{position:absolute;opacity:0;width:1px;min-height:0;padding:0}
+.ports b{position:relative;display:flex;align-items:center;justify-content:center;width:40px;height:36px;border:1px solid #b9c2cd;border-radius:6px;cursor:pointer;font-weight:600;color:var(--muted)}
+.ports input:checked+b{background:var(--accent-bg);border-color:var(--accent);color:var(--accent)}
+.ports input:focus-visible+b{outline:2px solid var(--accent);outline-offset:1px}
+.ports i{position:absolute;top:4px;right:4px;width:7px;height:7px;border-radius:50%;background:var(--ok)}
+.callout.bar{display:flex} details summary{cursor:pointer;font-weight:600;color:var(--muted);font-size:13px} details[open] summary{margin-bottom:10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:0 14px} .narrow{max-width:420px}
+.card pre{margin:0;max-height:420px;overflow:auto} input[readonly]{background:var(--bg);color:var(--muted)}
+.savebar{position:sticky;bottom:0;display:flex;gap:12px;align-items:center;background:var(--bg);border-top:1px solid var(--line);padding:10px 0} .savebar .grow{flex:1}
+.callout{background:var(--warn-bg);color:var(--warn);border-radius:6px;padding:9px 12px;overflow-wrap:anywhere}
+.err-t.muted{color:var(--muted)}
+.beacons{display:flex;gap:6px;align-items:center;font-size:13px} .beacons input{min-height:0;margin:0}
 .metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:14px}
 .metric{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px 14px}
 .metric span{display:block;color:var(--muted);font-size:12px}
 .metric b{font-size:30px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.2}
-.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:14px}
 .tw{overflow-x:auto}
 table{width:100%;border-collapse:collapse}
 th{text-align:left;font-weight:600;font-size:12px;color:var(--muted);padding:7px 8px;border-bottom:1px solid #c9d1da;white-space:nowrap}
@@ -92,13 +120,14 @@ table.mini th,table.mini td{padding:4px 6px;white-space:nowrap;max-width:180px;o
 .note a{color:var(--accent)}
 .acts{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}
 #toast{position:fixed;right:18px;bottom:18px;display:flex;flex-direction:column;gap:8px;z-index:60}
+.app:has(.savebar)~#toast{bottom:72px}
 .toast{background:var(--ink);color:#fff;padding:9px 14px;border-radius:8px;max-width:340px}
 .toast.err{background:var(--err)}
 @media(max-width:820px){
   .app{grid-template-columns:60px minmax(0,1fr)} .brand,.nav span{display:none} .nav{justify-content:center;padding:12px 0}
   .gate{grid-template-columns:1fr} #view{padding:14px 12px 40px}
 }
-@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
 <body>
@@ -111,13 +140,16 @@ table.mini th,table.mini td{padding:4px 6px;white-space:nowrap;max-width:180px;o
     <button class="nav" data-go="locations"><svg viewBox="0 0 24 24"><path d="M12 21s7-6.2 7-11a7 7 0 0 0-14 0c0 4.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg><span>Locations</span></button>
     <button class="nav" data-go="orders"><svg viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4h6v3H9zM9 12h6M9 16h6"/></svg><span>Orders</span></button>
     <button class="nav" data-go="history"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg><span>History</span></button>
+    <hr>
+    <button class="nav" data-go="reader"><svg viewBox="0 0 24 24"><rect x="4" y="13" width="16" height="7" rx="1.5"/><path d="M8 16.5h.01M12 16.5h4M12 13V9M8.5 7.5a5 5 0 0 1 7 0M6 5a8.500 8.500 0 0 1 12 0"/></svg><span>Reader</span></button>
   </nav>
   <div class="main">
     <header class="top">
       <div class="crumb" id="crumb"></div>
       <button class="chip info" id="locChip" data-go="locations" title="Where the reader is placed"></button>
-      <span class="chip" id="rdChip">Reader: waiting</span>
-      <button class="icon" data-act="settings" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/></svg></button>
+      <button class="chip" id="rdChip" data-act="reader">Reader: waiting</button>
+      <button class="chip" id="mqChip" data-act="reader" hidden></button>
+      <button class="btn set" data-act="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.400 15a1.650 1.650 0 0 0 .33 1.820l.06.06a2 2 0 1 1-2.830 2.830l-.06-.06a1.650 1.650 0 0 0-2.800 1.170V21a2 2 0 1 1-4 0v-.09a1.650 1.650 0 0 0-2.900-1.100l-.06.06a2 2 0 1 1-2.830-2.830l.06-.06A1.650 1.650 0 0 0 3.100 14H3a2 2 0 1 1 0-4h.09a1.650 1.650 0 0 0 1.100-2.900l-.06-.06a2 2 0 1 1 2.830-2.830l.06.06A1.650 1.650 0 0 0 10 3.100V3a2 2 0 1 1 4 0v.09a1.650 1.650 0 0 0 2.800 1.170l.06-.06a2 2 0 1 1 2.830 2.830l-.06.06A1.650 1.650 0 0 0 20.900 10H21a2 2 0 1 1 0 4h-.09a1.650 1.650 0 0 0-1.510 1z"/></svg>Settings</button>
     </header>
     <main id="view"></main>
   </div>
@@ -204,36 +236,50 @@ function beep(freq = 440, ms = 220) {
 
 /* ------------------------------------------------------------- modal */
 const M = { fields: [], onSubmit: null };
+function fieldHtml(f, id) {
+  const req = f.required ? ' *' : '';
+  if (f.type === 'note') return `<p class="note">${f.html}</p>`;
+  if (f.type === 'file') return `<label class="fld"><span>${esc(f.label)}${req}</span><input id="${id}" name="${f.name}" type="file" accept="${f.accept || ''}"></label>`;
+  if (f.type === 'checkbox') return `<label class="fld chk"><input type="checkbox" id="${id}" name="${f.name}" ${f.value ? 'checked' : ''}><span>${esc(f.label)}</span></label>`;
+  if (f.type === 'ports') return `<div class="fld"><span>${esc(f.label)}</span><div class="ports">${f.ports.map(p =>
+    `<label><input type="checkbox" data-port="${p}" aria-label="Antenna ${p}${f.marked.includes(p) ? ', cable connected' : ''}" ${f.value.includes(p) ? 'checked' : ''}><b>${p}${f.marked.includes(p) ? '<i></i>' : ''}</b></label>`).join('')}</div></div>`;
+  if (f.type === 'select')
+    return `<label class="fld"><span>${esc(f.label)}${req}</span><select id="${id}" name="${f.name}">${f.options.map(o =>
+      `<option value="${esc(o.v)}" ${String(o.v) === String(f.value ?? '') ? 'selected' : ''}>${esc(o.l)}</option>`).join('')}</select></label>`;
+  const list = f.list ? `list="${id}l"` : '';
+  const dl = f.list ? `<datalist id="${id}l">${f.list.map(v => `<option value="${esc(v)}">`).join('')}</datalist>` : '';
+  return `<label class="fld"><span>${esc(f.label)}${req}</span><input id="${id}" name="${f.name}" type="${f.type || 'text'}" value="${esc(f.value ?? '')}" ${list} ${f.readonly ? 'readonly' : ''} ${f.min !== undefined ? `min="${f.min}"` : ''} autocomplete="off">${dl}</label>`;
+}
 function openModal({ title, fields, submit = 'Save', onSubmit, wide = false }) {
   $('#mForm').classList.toggle('wide', wide);
   M.fields = fields; M.onSubmit = onSubmit;
-  $('#mTitle').textContent = title; $('#mSubmit').textContent = submit; $('#mErr').textContent = '';
+  $('#mTitle').textContent = title; $('#mSubmit').textContent = submit; $('#modal').hidden = false; busy('');
   $('#mFields').innerHTML = fields.map((f, i) => {
-    const id = 'mf' + i, req = f.required ? ' *' : '';
-    if (f.type === 'note') return `<p class="note">${f.html}</p>`;
-    if (f.type === 'file') return `<label class="fld"><span>${esc(f.label)}${req}</span><input id="${id}" name="${f.name}" type="file" accept="${f.accept || ''}"></label>`;
-    if (f.type === 'checkbox') return `<label class="fld chk"><input type="checkbox" id="${id}" name="${f.name}" ${f.value ? 'checked' : ''}><span>${esc(f.label)}</span></label>`;
-    if (f.type === 'select')
-      return `<label class="fld"><span>${esc(f.label)}${req}</span><select id="${id}" name="${f.name}">${f.options.map(o =>
-        `<option value="${esc(o.v)}" ${String(o.v) === String(f.value ?? '') ? 'selected' : ''}>${esc(o.l)}</option>`).join('')}</select></label>`;
-    const list = f.list ? `list="${id}l"` : '';
-    const dl = f.list ? `<datalist id="${id}l">${f.list.map(v => `<option value="${esc(v)}">`).join('')}</datalist>` : '';
-    return `<label class="fld"><span>${esc(f.label)}${req}</span><input id="${id}" name="${f.name}" type="${f.type || 'text'}" value="${esc(f.value ?? '')}" ${list} ${f.readonly ? 'readonly' : ''} ${f.min !== undefined ? `min="${f.min}"` : ''} autocomplete="off">${dl}</label>`;
+    return fieldHtml(f, 'mf' + i);
   }).join('');
-  $('#modal').hidden = false;
   const first = $('#mFields input:not([readonly]),#mFields select'); if (first) first.focus();
 }
+let busyText = '', busySince = 0;
+const prog = () => ($('#modal').hidden && $('#rMsg')) || $('#mErr');       // the open dialog, else the Reader page
+const showBusy = () => { const s = Math.round((Date.now() - busySince) / 1000); prog().textContent = busyText + (s > 1 ? ` ${s}s` : ''); };
+const busy = t => { busyText = t; busySince = Date.now(); prog().textContent = t; prog().classList.add('muted'); };   // progress text, not an error
+const working = () => busyText && prog().classList.contains('muted') && ($('#modal').hidden ? $('#rSave')?.disabled || $('#rPage')?.dataset.busy : $('#mSubmit').disabled);
+setInterval(() => { if (working()) showBusy(); }, 1000);
 const closeModal = () => { $('#modal').hidden = true; };
 $('#mForm').addEventListener('submit', async e => {
   e.preventDefault();
   const vals = {};
   for (const f of M.fields) {
     if (f.type === 'note') continue;
+    if (f.type === 'ports') { vals[f.name] = [...document.querySelectorAll('#mFields [data-port]:checked')].map(x => +x.dataset.port); continue; }
     const el = $('#mForm').elements[f.name];
     vals[f.name] = f.type === 'checkbox' ? el.checked : f.type === 'file' ? el.files[0] : el.value.trim();
     if (f.required && !vals[f.name]) { $('#mErr').textContent = `${f.label} is required`; el.focus(); return; }
   }
-  try { await M.onSubmit(vals); closeModal(); } catch (err) { $('#mErr').textContent = err.message; }
+  const btn = $('#mSubmit'), mine = M.onSubmit; btn.disabled = true; $('#mErr').classList.remove('muted');
+  try { if (await mine(vals) !== 'keep-open' && M.onSubmit === mine) closeModal(); }
+  catch (err) { if (M.onSubmit === mine) { $('#mErr').textContent = err.message; $('#mErr').classList.remove('muted'); } else toast(err.message, true); }
+  finally { btn.disabled = false; }
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
 
@@ -275,8 +321,11 @@ pages.gate = {
     <section class="card" id="gRefCard"><h3>Reference and reason</h3>
       <div class="bar"><input id="gRef" placeholder="Reference" aria-label="Reference"></div>
       <textarea id="gReason" rows="2" placeholder="Reason or notes saved when the order is committed" aria-label="Reason"></textarea></section>
-    <section class="card"><div class="bar" style="margin-bottom:6px"><h3 style="margin:0">Tags in range (live)</h3><span class="muted" id="gLiveSum"></span><span class="grow"></span>
-      <button class="btn sm" data-go="history">Event log</button><button class="btn sm" data-act="live-reset">Reset counters</button></div><div id="gLive"></div></section>`,
+    <section class="card"><div class="bar" style="margin-bottom:6px"><div class="tabs" role="tablist" aria-label="Live reads">
+        <button role="tab" data-act="live-tab" data-tab="rfid" id="gTabRfid">RFID</button><button role="tab" data-act="live-tab" data-tab="ble" id="gTabBle">Bluetooth</button></div>
+      <span class="muted" id="gLiveSum"></span><span class="grow"></span>
+      <label id="gBeaconsBox" class="beacons"><input type="checkbox" id="gBeacons"> Beacons only</label>
+      <button class="btn sm" id="gLogBtn" data-go="history">Event log</button><button class="btn sm" data-act="live-reset">Reset counters</button></div><div id="gLive"></div></section>`,
   async load() {
     const [st, orders, assets, recent, live] = await Promise.all([api('/api/state'), api('/api/orders'), api('/api/assets'), api('/api/events?limit=12'), api('/api/live')]);
     S.state = st; S.live = live; setTop(); renderLive();
@@ -289,9 +338,12 @@ pages.gate = {
     $('#gBar').innerHTML = `<select id="gSel" aria-label="Order" ${active ? 'disabled' : ''}>${open.length ? open.map(o =>
         `<option value="${o.id}" ${o.id === sel ? 'selected' : ''}>${esc(o.code)} (${o.type === 'OUT' ? 'outbound' : 'inbound'})</option>`).join('')
         : '<option value="">No open order</option>'}</select>` +
-      (active ? `${chip('ok', 'Scanning')} <button class="btn" data-act="gate-stop">Stop reader</button><button class="btn" data-act="gate-detach" title="Stop scanning against this order. Scans stay on the order.">Detach order</button>`
-              : `<button class="btn primary" data-act="gate-start">${sel ? 'Start' : 'Start reader'}</button><button class="btn" data-act="gate-stop">Stop reader</button>`) +
+      `<select id="gScan" aria-label="Scan type" title="What the reader scans. Bluetooth needs an FXR60 or FXR90">${SCANS.map(o =>
+        `<option value="${o.v}" ${o.v === creds().scan ? 'selected' : ''}>${o.l}</option>`).join('')}</select>
+      <button class="btn" id="gStart" data-act="gate-start">Start reader</button><button class="btn" id="gStop" data-act="gate-stop">Stop reader</button><span id="gRun" role="status"></span>` +
+      (active ? `<button class="btn" data-act="gate-detach" title="Stop scanning against this order. Scans stay on the order.">Detach order</button>` : '') +
       `<span class="grow"></span>` + (sel ? `<button class="btn" data-act="export" data-url="/api/orders/${sel}.csv">Export result</button><button class="btn primary" data-act="gate-commit">Commit order</button>` : '');
+    paintRun();
     const firstAlert = recent.map(alertOf).find(Boolean);
     $('#gBanner').innerHTML = firstAlert ? `<div class="banner ${firstAlert.cls}" role="alert">${esc(firstAlert.msg)}</div>` : '';
     if (!sel) {
@@ -305,15 +357,37 @@ pages.gate = {
 function renderLive() {
   const L = S.live, box = $('#gLive');
   if (!L || !box) return;
+  const picked = getSelection();
+  if (!picked.isCollapsed && box.contains(picked.anchorNode)) return;      // someone is copying an EPC
+  const away = x => new Date(L.now) - new Date(x.last_ts) > 10000 ? 'class="away" title="Not seen for 10 seconds"' : '';
+  const B = L.ble || { unique: 0, devices: [] }, ble = S.liveTab === 'ble', st = (S.state && S.state.reader || {}).status || {};
+  const tab = (id, name, n, on, running) => { const t = $(id);
+    t.innerHTML = `${running ? '<span class="live" title="Scanning"></span>' : ''}${name} (${n})`; t.setAttribute('aria-selected', on); };
+  tab('#gTabRfid', 'RFID', L.unique, !ble, st.radioActivity === 'active');
+  tab('#gTabBle', 'Bluetooth', B.unique, ble, st.ble === 'running');
+  $('#gBeaconsBox').style.display = ble ? '' : 'none'; $('#gLogBtn').hidden = ble;
+  const since = new Date(L.since).toLocaleTimeString('en-GB');
+  if (ble) {
+    $('#gLiveSum').textContent = `Live only, not saved. Since ${since}`;
+    box.innerHTML = tbl([
+      { h: 'Address', f: d => `<span class="mono">${esc(d.address)}</span>` }, { h: 'Name', f: d => esc(d.name) },
+      { h: 'Type', f: d => esc(d.kind) }, { h: 'Beacon data', f: d => esc(d.detail) },
+      { h: 'Messages', f: d => `<b>${d.reads}</b>` }, { h: 'RSSI', f: d => d.rssi ?? '' },
+      { h: 'Last seen', f: d => new Date(d.last_ts).toLocaleTimeString('en-GB') }],
+      B.devices.filter(d => d.beacon || !$('#gBeacons').checked),
+      B.unique ? 'No beacons. Phones and other devices are hidden.' : st.ble === 'running' ? 'The reader is scanning. No Bluetooth devices yet.'
+        : 'Bluetooth is not scanning. Choose "RFID and Bluetooth" next to Start reader, then press Start reader. Needs an FXR60 or FXR90.', away);
+    return;
+  }
   $('#gLiveSum').textContent = `${L.total_reads} reads, ${L.unique} tag${L.unique === 1 ? '' : 's'}` +
-    (L.unregistered ? ` (${L.unregistered} unregistered)` : '') + `, since ${new Date(L.since).toLocaleTimeString('en-GB')}`;
+    (L.unregistered ? ` (${L.unregistered} unregistered)` : '') + `, since ${since}`;
   box.innerHTML = tbl([
     { h: 'EPC', f: t => `<span class="mono">${esc(t.epc)}</span>` },
     { h: 'Asset', f: t => t.registered ? esc(t.name) : chip('warn', 'Unregistered') },
     { h: 'Reads', f: t => `<b>${t.reads}</b>` }, { h: 'RSSI', f: t => Math.round(t.rssi) },
     { h: 'Ant', f: t => t.antenna ?? '' }, { h: 'Dir', f: t => dirChip(t.direction) },
     { h: 'Last seen', f: t => new Date(t.last_ts).toLocaleTimeString('en-GB') }],
-    L.tags, 'No tags read since the counters were reset. Press Start reader and present a tag.');
+    L.tags, 'No tags read since the counters were reset. Press Start reader and present a tag.', away);
 }
 function renderGateBody(ev, assets, recent) {
   const names = Object.fromEntries(assets.map(a => [a.epc, a.name]));
@@ -454,8 +528,60 @@ function setReaderChip() {
   if (ago == null) { c.className = 'chip'; c.textContent = 'Reader: waiting for data'; }
   else if (ago > lim) { c.className = 'chip err'; c.textContent = `Reader silent (${ago}s)`; }
   else { c.className = 'chip ok'; c.innerHTML = '<span class="live"></span>Reader online'; }
-  c.title = lp ? `Last POST ${ago}s ago: ${lp.tags} tag(s), ${lp.stored} stored, ${lp.gpi} GPI, ${lp.heartbeat ? 'heartbeat, ' : ''}${lp.ignored} ignored`
+  c.title = lp ? `Last data (${lp.source}) ${ago}s ago: ${lp.tags} tag(s), ${lp.stored} stored, ${lp.gpi} GPI, ${lp.heartbeat ? 'heartbeat, ' : ''}${lp.ignored} ignored`
                : 'No data received from the reader yet';
+}
+const MQTT_ST = { disconnected: ['err', 'MQTT: not connected'], waiting: ['warn', 'MQTT: no message yet'],
+                  no_tags: ['warn', 'MQTT: no tags'], tags: ['ok', 'MQTT: receiving tags'] };
+// Is the reader reading? Start and Stop show it: the button to press next has the color.
+function runState() {
+  const st = ((S.state && S.state.reader) || {}).status || {}, on = [st.radioActivity === 'active' && 'RFID', st.ble === 'running' && 'Bluetooth'].filter(Boolean);
+  if (S.runBusy) return { kind: 'warn', text: S.runBusy, busy: true };
+  if ($('#connToast')) return { kind: 'warn', text: 'Reader connecting...', wait: true };
+  if (st.online === false) return { kind: 'err', text: 'Reader not reachable' };
+  if (on.length) return { kind: 'ok', text: 'Reading ' + on.join(' and '), on: true };
+  return st.radioActivity === 'inactive' ? { kind: '', text: 'Stopped', off: true } : { kind: '', text: 'Not known yet' };
+}
+const runChip = r => `<span class="chip run ${r.kind}">${r.on ? '<span class="live pulse"></span>' : ''}${esc(r.text)}</span>`;
+function paintRun() {
+  const a = $('#gStart'), b = $('#gStop'), r = runState();
+  if (!a) return;
+  a.className = 'btn ' + (r.on ? 'dim' : 'go'); b.className = 'btn ' + (r.on ? 'stop' : r.off ? 'dim' : 'danger');
+  a.disabled = !!(r.busy || r.wait); b.disabled = !!r.busy; a.title = r.on ? 'Already reading. Press to start again' : '';
+  $('#gRun').innerHTML = runChip(r);
+}
+async function running(text, fn) {
+  S.runBusy = text; paintRun();
+  try { await fn(); } catch (e) { toast(e.message, true); } finally { S.runBusy = ''; paintRun(); }
+}
+function paintInfo() {
+  const box = $('#rInfo'), i = ((S.state && S.state.reader) || {}).info || {};
+  if (!box) return;
+  const ago = S.beatAt ? Math.round((Date.now() - S.beatAt) / 1000) : null, up = /^(\d+)D(\d+)H(\d+)M/.exec(i.uptime || '');
+  const pins = (kind, name) => !i[kind] ? '' : `<div><span>${name}</span><div class="pins">${Object.entries(i[kind]).map(([n, v]) =>
+    `<b class="${v === 'HIGH' ? 'high' : ''} ${Date.now() - ((S.pinAt || {})[kind + n] || 0) < 3000 ? 'new' : ''}" title="${name} ${esc(n)} is ${esc(v)}">${esc(n)}<small>${esc(v)}</small></b>`).join('')}</div></div>`;
+  const unit = (v, u) => v == null ? null : v + u;
+  const rows = [['Last heartbeat', ago == null ? 'None yet' : ago < 2 ? 'Just now' : ago + ' s ago'],
+    ['Model', i.model], ['Serial number', i.serial], ['Firmware', i.firmware], ['Radio firmware', i.radio], ['Host name', i.host], ['MAC address', i.mac],
+    ['Running for', up ? `${+up[1] ? up[1] + ' d ' : ''}${up[2]} h ${up[3]} min` : i.uptime], ['Power', i.power],
+    ['Temperature', i.ambient == null ? null : `${i.ambient} \u00b0C` + (i.pa == null ? '' : `, amplifier ${i.pa} \u00b0C`)],
+    ['CPU', unit(i.cpu, '%')], ['Memory used', unit(i.ram, '%')], ['Errors / warnings', i.errors == null ? null : `${i.errors} / ${i.warnings ?? 0}`],
+  ];
+  box.innerHTML = `<div><span>Now</span>${runChip(runState())}</div>` + rows.filter(x => x[1] != null && x[1] !== '').map(x => `<div><span>${x[0]}</span>${esc(x[1])}</div>`).join('')
+    + `<div class="io">${pins('gpi', 'GPI, inputs')}${pins('gpo', 'GPO, outputs')}</div>`;
+}
+function setInfo(info = {}) {
+  if (!S.state) return;
+  const was = (S.state.reader || {}).info || {};         // a pin that just changed gets a ring for 3 seconds
+  for (const kind of ['gpi', 'gpo']) for (const n in info[kind] || {})
+    if (was[kind] && was[kind][n] && was[kind][n] !== info[kind][n]) (S.pinAt = S.pinAt || {})[kind + n] = Date.now();
+  S.state.reader = { ...(S.state.reader || {}), info }; S.beatAt = info.heartbeat_ago == null ? null : Date.now() - info.heartbeat_ago * 1000;
+}
+setInterval(() => { if (S.page === 'reader') paintInfo(); }, 1000);
+function setMqtt() {
+  const m = (S.state && S.state.mqtt) || { state: 'off', text: 'MQTT is off.' }, d = MQTT_ST[m.state], c = $('#mqChip');
+  c.hidden = !d || !['disconnected', 'no_tags'].includes(m.state); if (d) { c.className = 'chip ' + d[0]; c.textContent = d[1]; c.title = m.text; }
+  const el = $('#mqStat'); if (el) el.textContent = m.text;   // full sentence, in the open dialog
 }
 function seen() { if (S.state) { S.state.reader = { ...(S.state.reader || {}), seconds_ago: 0 }; setReaderChip(); } }
 async function go(page) {
@@ -470,7 +596,7 @@ async function load() {
   try {
     if (!S.locations.length) S.locations = await api('/api/locations');
     S.state = await api('/api/state');
-    setTop(); setReaderChip(); await pages[S.page].load();
+    setInfo(S.state.reader.info || {}); setTop(); setReaderChip(); setMqtt(); await pages[S.page].load();
   } catch (e) { toast(e.message, true); }
 }
 let rt; const refresh = () => { clearTimeout(rt); rt = setTimeout(load, 350); };
@@ -564,20 +690,175 @@ async function exportCsv(url) {
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   } catch (e) { toast(e.message, true); }
 }
-const creds = () => ({ ip: localStorage.getItem('readerIP') || '', password: localStorage.getItem('readerPass') || '' });
+const SCANS = [{ v: 'rfid', l: 'RFID' }, { v: 'both', l: 'RFID and Bluetooth' }, { v: 'ble', l: 'Bluetooth' }];
+const creds = () => ({ ip: localStorage.getItem('readerIP') || '', password: localStorage.getItem('readerPass') || '', scan: localStorage.getItem('scanType') || 'rfid' });
+
+// After new settings the reader connects again by itself. The message stays, with the seconds, until it reads.
+let connTimer;
+function connected() { clearInterval(connTimer); $('#connToast')?.remove(); paintRun(); }
+function connecting() {
+  connected();
+  const t = document.createElement('div'), since = Date.now();
+  t.className = 'toast'; t.id = 'connToast';
+  const show = () => { const s = Math.round((Date.now() - since) / 1000);
+    if (s > 120) return connected();
+    t.textContent = `Saved. The reader is connecting and starts by itself, usually in under a minute... ${s}s`; };
+  show(); connTimer = setInterval(show, 1000); $('#toast').appendChild(t); paintRun();
+}
+/* One page for the reader: sign in, where its data goes, antennas, and one Save. */
+const TUNING_GROUPS = [
+  ['Heartbeat and warnings', ['heartbeat_sec', 'cpu_warning', 'cpu_error', 'ram_warning', 'ram_error', 'ambient_max', 'pa_max'],
+    'TagSentry shows "Reader silent" after 30 seconds without data, so keep the heartbeat shorter than that.'],
+  ['Batching and offline buffer', ['batch_ms', 'batch_bytes', 'buffer_events', 'buffer_minutes', 'buffer_rate'],
+    'Batching puts several tags in one message; 0 and 0 turns it off. The FXR60 uses at least 500 ms. While the network is down the reader keeps tags and sends them later; 0 minutes means no time limit, 0 events turns it off.']];
+const fields = list => list.map((f, i) => fieldHtml(f, 'rf_' + (f.name || i))).join('');
+const elsewhere = t => t.twice ? 'The reader sends every tag to TagSentry twice.'
+  : !t.ready ? `The reader sends its tags ${t.now.length ? 'to <b>' + t.now.map(esc).join('</b> and <b>') + '</b>' : 'nowhere'}, not to TagSentry.`
+  : t.commands.length ? `Control or Management still uses <b>${[...new Set(t.commands)].map(esc).join('</b> and <b>')}</b>.` : '';
+const ownBroker = m => m.enabled && !m.builtin;
+
+async function readerSaved(body) {
+  const d = await post('/api/reader/settings', { ...creds(), ...body, action: 'apply' });
+  d.connecting ? connecting() : toast('Reader saved and reading');
+  (d.notes || []).forEach(n => toast(n, true));
+  return d;
+}
+// Asked once per reader while the app is open: the same question is in the yellow box on the Reader page.
+function askTakeover(t, again) {
+  const ip = creds().ip, why = elsewhere(t);
+  if (!why || !$('#modal').hidden || (S.asked === ip && !again)) return;
+  S.asked = ip;
+  openModal({ title: 'Send this reader to TagSentry?', submit: 'Apply', fields: [{ type: 'note', html: `<p>${why}</p>
+    <p>Apply sends the tags, heartbeats and commands of reader <b>${esc(ip)}</b> to this PC and starts reading. It replaces the tag and heartbeat connections the reader has now. They are kept, so you can undo it.</p>
+    <p>Broker: <b>${esc(t.host)}:${t.port}</b><br>Tag data topic: <b>${esc(t.topic)}</b></p>
+    <p>The reader connects again, usually in under a minute. The Windows firewall must allow TagSentry.</p>` }],
+    onSubmit: async () => {
+      busy('Saving to the reader...');
+      await readerSaved({ scan: creds().scan });
+      if (S.page === 'reader') readerPage();
+    } });
+}
+function readerLogin(msg = '') {
+  const c = creds();
+  S.rdSeq = (S.rdSeq || 0) + 1;                         // an answer still on its way must not replace this form
+  $('#rPage').innerHTML = `<form class="card narrow" id="rLogin"><h3>Connect a reader</h3>${fields([
+    { name: 'ip', label: 'Reader IP', value: c.ip }, { name: 'password', label: 'Reader password (admin)', type: 'password', value: c.password }])}
+    <div class="err-t" id="rMsg" role="alert">${esc(msg)}</div>
+    <div class="acts">${c.ip ? '<button type="button" class="btn" data-act="reader-reload">Cancel</button>' : ''}<button class="btn primary">Connect</button></div>
+    <p class="note">Tags from your own broker, without a login to the reader: <a href="#" data-act="mqtt">MQTT settings</a></p></form>`;
+}
+async function readerPage(login) {
+  const box = $('#rPage'), c = login || creds();
+  if (!box) return;
+  if (!c.ip) return readerLogin();
+  const seq = S.rdSeq = (S.rdSeq || 0) + 1;
+  delete box.dataset.wait;
+  if (login || !$('#rForm')) box.innerHTML = `<section class="card"><h3>Reader ${esc(c.ip)}</h3><div class="err-t muted" id="rMsg" role="status"></div></section>`;
+  box.dataset.busy = 1; busy('Reading the settings of the reader...');
+  let r, err;
+  try { r = await post('/api/reader/settings', { ...c, action: 'read' }); } catch (e) { err = e.message; }
+  if (seq !== S.rdSeq || $('#rPage') !== box) return;
+  busy(''); delete box.dataset.busy;
+  if (err && login) return readerLogin(err);
+  if (err) {
+    if (/still connecting/.test(err)) box.dataset.wait = 1;       // shown again by itself when the reader is back
+    box.innerHTML = `<section class="card"><h3>Reader ${esc(c.ip)}</h3><p>${esc(err)}</p>
+      <button class="btn" data-act="reader-reload">Try again</button> <button class="btn" data-act="reader-signin">Other reader</button></section>`;
+    return;
+  }
+  if (login) { localStorage.setItem('readerIP', c.ip); localStorage.setItem('readerPass', c.password); }
+  renderReader(r, c.ip);
+  if (!ownBroker(r.mqtt)) askTakeover(r.route);
+}
+function renderReader(r, ip) {
+  const t = r.route, own = ownBroker(r.mqtt), http = t.way === 'http', why = own ? '' : elsewhere(t);
+  const open = [...document.querySelectorAll('#rPage details[open]')].map(d => d.id);
+  S.rd = r;
+  const connection = own
+    ? `<p>TagSentry listens to your own broker <b>${esc(r.mqtt.host)}:${r.mqtt.port}</b>, topic <b>${esc(r.mqtt.topic)}</b>. Set the same broker on the reader's own web page.</p>`
+    : http ? '<p>This reader sends its tags to TagSentry by HTTP POST. There is nothing to set here.</p>'
+    : `<div class="grid">${fields([
+        { name: 'broker', label: 'Broker (this PC, no login)', value: `${t.host}:${t.port}`, readonly: true },
+        { name: 'topic', label: 'Tag data topic', value: t.topic },
+        { name: 'client_id', label: 'Client ID', value: r.link.client_id },
+        { name: 'qos', label: 'QoS', type: 'select', value: r.link.qos, options: [{ v: 0, l: '0, at most once' }, { v: 1, l: '1, at least once' }, { v: 2, l: '2, exactly once' }] },
+        { name: 'keep_alive', label: 'Keep alive (seconds)', type: 'number', value: r.link.keep_alive, min: 10 }])}</div>
+      <p class="note">The other topics follow the tag data topic. A change here makes the reader connect again, usually in under a minute.</p>`;
+  $('#rPage').innerHTML = `<form id="rForm" novalidate>
+    <div class="bar"><b>Reader ${esc(ip)}</b>${why ? '' : chip('ok', own ? 'Own broker' : 'Sends tags to TagSentry')}
+      ${t.ready && !t.heartbeat ? '<span class="chip warn" title="Save turns heartbeats on">No heartbeat</span>' : ''}<span class="grow"></span>
+      ${r.can_restore ? '<button type="button" class="btn sm" data-act="reader-restore" title="Put back where the reader sent its data before TagSentry">Undo set-up</button>' : ''}
+      <button type="button" class="btn sm" data-act="reader-reload">Refresh</button><button type="button" class="btn sm" data-act="reader-signin">Other reader</button></div>
+    ${why ? `<div class="callout bar"><span class="grow">${why}</span><button type="button" class="btn sm" data-act="reader-takeover">Send to TagSentry</button></div>` : ''}
+    <section class="card"><h3>Reader information</h3><div class="facts" id="rInfo"></div></section>
+    <div class="two"><section class="card"><h3>Reading</h3>${fields([
+      ...(r.editable ? [
+        { name: 'antennas', label: 'Antennas (dot: cable connected)', type: 'ports', ports: r.ports, marked: r.cabled, value: r.cabled.length ? r.cabled : r.antennas },
+        { name: 'power', label: r.per_antenna_power ? 'Transmit power, dBm (differs per antenna, blank keeps it)' : 'Transmit power, dBm', type: 'number', value: r.power ?? '', min: 0 }]
+        : [{ type: 'note', html: `The reader is in ${esc(r.mode)} mode, so antennas and power cannot be changed here.` }]),
+      { name: 'scan', label: 'Scan', type: 'select', value: creds().scan, options: SCANS }])}</section>
+    <section class="card"><h3>MQTT connection</h3>${connection}<a href="#" data-act="mqtt">${own ? 'Change' : 'Use your own broker'}</a></section></div>
+    <section class="card"><h3>Where the reader sends its data now</h3>${tbl([
+      { h: 'Interface', f: c => esc(c.what) },
+      { h: 'Goes to', f: c => c.here === null ? '<span class="muted">Not used</span>' : `${esc(c.to)} ${c.here ? chip('ok', 'This PC') : ''}` },
+      { h: 'Sends on', f: c => `<span class="mono">${esc(c.sends)}</span>` },
+      { h: 'Listens on', f: c => `<span class="mono">${esc(c.listens)}</span>` }], r.connections, '')}</section>
+    ${TUNING_GROUPS.map(([title, names, help], i) => { const have = names.filter(n => n in r.tuning);
+      return have.length ? `<details class="card" id="rGroup${i}"><summary>${title}</summary><p class="note">${help}</p><div class="grid">${fields(have.map(n =>
+        ({ name: n, label: r.labels[n], type: 'number', value: r.tuning[n], min: 0 })))}</div></details>` : ''; }).join('')}
+    <details class="card" id="rRaw"><summary>All connection settings as JSON (read only)</summary><pre class="mono">${esc(JSON.stringify(r.raw, null, 2))}</pre></details>
+    <div class="savebar"><div class="err-t grow" id="rMsg" role="alert"></div><button class="btn primary" id="rSave">Save and start</button></div></form>`;
+  paintInfo(); load();                                  // the version and status that were just read
+  open.forEach(id => { const d = document.getElementById(id); if (d) d.open = true; });
+}
+async function readerSave(form) {
+  const r = S.rd, el = form.elements, btn = $('#rSave'), changed = {}, whole = e => e.value.trim() === '' ? null : Number(e.value);
+  const b = { scan: el.scan.value };
+  if (r.editable) {
+    b.antennas = [...form.querySelectorAll('[data-port]:checked')].map(x => +x.dataset.port);
+    if (el.power.value !== '') b.power = +el.power.value;
+  }
+  if (ownBroker(r.mqtt)) b.route = false;
+  else if (el.topic) {
+    b.topic = el.topic.value.trim();
+    b.link = { client_id: el.client_id.value.trim(), qos: +el.qos.value, keep_alive: whole(el.keep_alive) };
+  }
+  for (const n in r.tuning) if (el[n] && whole(el[n]) !== r.tuning[n]) changed[n] = whole(el[n]);
+  // The server compares a warning with its error level, so send both when one changes
+  for (const w of ['cpu', 'ram']) if (`${w}_warning` in changed || `${w}_error` in changed)
+    for (const n of [`${w}_warning`, `${w}_error`]) if (el[n]) changed[n] = whole(el[n]);
+  b.tuning = changed;
+  btn.disabled = true; busy('Saving to the reader...');
+  try { await readerSaved(b); localStorage.setItem('scanType', b.scan); busy(''); readerPage(); }
+  catch (e) { if ($('#rForm') !== form) return toast(e.message, true); busy(''); $('#rMsg').textContent = e.message; $('#rMsg').classList.remove('muted'); }
+  finally { btn.disabled = false; }
+}
+document.addEventListener('submit', e => {
+  if (e.target.id === 'rForm') { e.preventDefault(); if (!$('#rSave').disabled) readerSave(e.target); }
+  if (e.target.id === 'rLogin') { e.preventDefault(); const el = e.target.elements, ip = el.ip.value.trim();
+    if (!ip) { $('#rMsg').textContent = 'Reader IP is required'; return el.ip.focus(); }
+    readerPage({ ip, password: el.password.value }); }
+});
+pages.reader = { title: 'Reader', shell: () => '<div id="rPage"></div>',
+  async load() { if (!$('#rPage').innerHTML) readerPage(); else paintInfo(); } };        // a refresh must not wipe what is being typed
+const readerBack = () => { if (S.page === 'reader' && $('#rPage')?.dataset.wait) readerPage(); };
+async function gateStart(extra = {}) {
+  const r = await post('/api/gate/start', { order_id: S.gateSel, ...creds(), ...extra });
+  if (r.set_up) connecting();
+  else toast(r.reader === 'started' ? (r.order ? 'Scanning. Reader started' : 'Reader started (no order selected)') : 'Order active. Reader not started (not set up)');
+  if (creds().scan === 'ble') S.liveTab = 'ble';
+  await load();
+}
 
 const actions = {
   settings: async () => {
     const st = await api('/api/state');
     openModal({ title: 'Settings', fields: [
-      { name: 'ip', label: 'Reader IP', value: localStorage.getItem('readerIP') || '' },
-      { name: 'pass', label: 'Reader password', type: 'password', value: localStorage.getItem('readerPass') || '' },
       { name: 'min_rssi', label: 'Ignore reads weaker than (dBm)', type: 'number', value: st.settings.min_rssi },
       { name: 'interval', label: 'Re-log a stationary tag every (seconds)', type: 'number', value: st.settings.event_interval_sec, min: 1 },
       { name: 'sound', label: 'Beep on alerts', type: 'checkbox', value: localStorage.getItem('sound') !== 'off' },
       { name: 'reset', label: 'Delete data', type: 'select', value: 'keep', options: [{ v: 'keep', l: 'Keep everything' }, { v: 'events', l: 'Clear reads and history only' }, { v: 'all', l: 'Clear everything (assets, orders, locations, history)' }] }],
       onSubmit: async v => {
-        localStorage.setItem('readerIP', v.ip); localStorage.setItem('readerPass', v.pass);
         localStorage.setItem('sound', v.sound ? 'on' : 'off');
         await post('/api/settings', { min_rssi: v.min_rssi, event_interval_sec: v.interval });
         if (v.reset !== 'keep') {
@@ -587,6 +868,46 @@ const actions = {
         }
         toast('Settings saved');
       } });
+    S.state = st;
+  },
+  mqtt: async () => {
+    const r = await api('/api/mqtt'), s = r.settings;
+    openModal({ title: 'MQTT settings', fields: [
+      { type: 'note', html: '<b id="mqStat" role="status"></b>' },
+      { name: 'enabled', label: 'Receive reads from an MQTT broker', type: 'checkbox', value: s.enabled },
+      { name: 'builtin', label: 'Use the built-in broker on this PC (port 1883)', type: 'checkbox', value: s.builtin },
+      { name: 'host', label: 'Broker host or IP', value: s.host },
+      { name: 'port', label: 'Port (usually 1883, or 8883 with TLS)', type: 'number', value: s.port, min: 1 },
+      { name: 'topic', label: 'Tag data topic (built-in broker: Save sets it on the reader too)', value: s.topic },
+      { name: 'username', label: 'Username (optional)', value: s.username },
+      { name: 'password', label: s.has_password ? 'Password (saved, leave blank to keep it)' : 'Password (optional)', type: 'password' },
+      { name: 'tls', label: 'Use TLS', type: 'checkbox', value: s.tls }],
+      onSubmit: async v => {
+        S.state.mqtt = (await post('/api/mqtt', { ...v, port: +v.port })).status; setMqtt();
+        $('#mErr').textContent = '';
+        if (v.enabled && v.builtin && creds().ip) {        // the reader has to send to the same topic, so set it there too
+          busy('Setting the same topic on the reader...');
+          try { await gateStart({ order_id: undefined }); if (S.page === 'reader') readerPage(); }  // the active order stays as it is
+          catch (e) { throw new Error('Saved in TagSentry, but not on the reader: ' + e.message); }
+          return;
+        }
+        toast('MQTT settings saved'); if (S.page === 'reader' && creds().ip) readerPage();
+        return v.enabled ? 'keep-open' : undefined;   // stay open so the status line can be watched
+      } });
+    S.state.mqtt = r.status; setMqtt();
+    const el = $('#mForm').elements, show = () => ['host', 'port', 'username', 'password', 'tls'].forEach(n => {
+      el[n].closest('label').style.display = el.builtin.checked ? 'none' : ''; });
+    el.builtin.onchange = show; show();
+  },
+  reader: () => go('reader'),
+  'reader-reload': () => readerPage(),
+  'reader-signin': () => readerLogin(),
+  'reader-takeover': () => askTakeover(S.rd.route, true),
+  'reader-restore': async t => {
+    if (!confirm('Put back where the reader sent its data before TagSentry? TagSentry will stop receiving it.')) return;
+    t.disabled = true; $('#rSave').disabled = true; busy('Putting the earlier setting back...'); S.asked = creds().ip;
+    try { await post('/api/reader/settings', { ...creds(), action: 'restore' }); toast('Earlier reader setting is back'); busy(''); if (S.page === 'reader') readerPage(); }
+    catch (e) { busy(''); toast(e.message, true); t.disabled = false; if ($('#rSave')) $('#rSave').disabled = false; }
   },
   'close-modal': closeModal,
   export: t => exportCsv(t.dataset.url),
@@ -619,13 +940,13 @@ const actions = {
   },
   'del-line': async t => { try { await api('/api/lines/' + t.dataset.id, { method: 'DELETE' }); await load(); } catch (e) { toast(e.message, true); } },
   'gate-start': async () => {
-    beep(660, 60);
-    try {
-      const r = await post('/api/gate/start', { order_id: S.gateSel, ...creds() });
-      toast(r.reader === 'started' ? (r.order ? 'Scanning. Reader started' : 'Reader started (no order selected)') : 'Order active. Reader not started (no IP in Settings)'); await load();
-    } catch (e) { toast(e.message, true); }
+    if (!creds().ip && !S.gateSel) { go('reader'); return; }     // nothing to start yet: set the reader up
+    beep(660, 60); await running('Starting...', () => gateStart());
   },
-  'gate-stop': async () => { try { const r = await post('/api/gate/stop', creds()); toast(r.reader === 'stopped' ? 'Reader stopped' : 'No reader IP in Settings'); } catch (e) { toast(e.message, true); } },
+  'gate-stop': () => running('Stopping...', async () => {
+    const r = await post('/api/gate/stop', creds()); toast(r.reader === 'stopped' ? 'Reader stopped' : 'The reader is not set up yet'); await load();
+  }),
+  'live-tab': t => { S.liveTab = t.dataset.tab; renderLive(); },
   'live-reset': async () => { await post('/api/live/reset'); },
   'gate-detach': async () => { try { await post('/api/gate/clear'); toast('Order detached'); await load(); } catch (e) { toast(e.message, true); } },
   'gate-commit': async () => {
@@ -645,7 +966,9 @@ document.addEventListener('click', e => {
   if (g) { e.preventDefault(); go(g.dataset.go); }
 });
 document.addEventListener('change', e => {
-  if (e.target.id === 'gSel') { S.gateSel = +e.target.value || null; load(); }
+  if (e.target.id === 'gBeacons') renderLive();
+  else if (e.target.id === 'gScan') { localStorage.setItem('scanType', e.target.value); if (runState().on) running('Changing scan...', () => gateStart({ order_id: undefined })); }
+  else if (e.target.id === 'gSel') { S.gateSel = +e.target.value || null; load(); }
   else if (e.target.id === 'lReader') post('/api/reader-location', { location_id: e.target.value || null }).then(() => toast('Reader location updated')).catch(err => toast(err.message, true));
   else if (e.target.id === 'hLoc') { S.hf.loc = e.target.value; load(); }
   else if (e.target.id === 'hRes') { S.hf.res = e.target.value; load(); }
@@ -664,16 +987,30 @@ if (typeof io !== 'undefined') {
     if (localStorage.getItem('sound') !== 'off' && d.events.some(e => alertOf(e))) beep(d.events.some(e => alertOf(e).cls === 'err') ? 330 : 520, 260);
     refresh();
   });
-  sock.on('order_update', refresh); sock.on('state_update', d => { S.state = d; refresh(); });
+  sock.on('order_update', refresh); sock.on('state_update', d => { S.state = d; setInfo(d.reader.info); refresh(); });
   sock.on('assets_changed', refresh);
+  sock.on('reader_step', d => { if (working()) { busyText = d.text + '...'; showBusy(); } });
+  sock.on('reader_ready', () => { connected(); toast('Reader connected and reading'); readerBack(); });
+  sock.on('reader_note', d => toast(d.msg, true));
+  sock.on('reader_warning', d => { connected(); toast(d.msg, true); readerBack(); });
+  sock.on('mqtt_status', m => { if (S.state) { S.state.mqtt = m; setMqtt(); } });
   sock.on('reader_heartbeat', d => { if (S.state) { S.state.reader = { ...(S.state.reader || {}), seconds_ago: d.seconds_ago }; setReaderChip(); } });
-  sock.on('live_update', d => { S.live = d; if (S.page === 'gate') renderLive(); });
+  sock.on('reader_status', st => { if (S.state && S.state.reader) { S.state.reader.status = st; paintRun(); paintInfo(); if (S.page === 'gate') renderLive(); } });
+  sock.on('reader_info', i => { setInfo(i); paintInfo(); });
+  let lt = 0;      // at most two redraws a second, however fast the reads come
+  sock.on('live_update', d => { S.live = d; if (S.page === 'gate' && !lt) lt = setTimeout(() => { lt = 0; renderLive(); }, 500); });
   sock.on('reader_heartbeat_event', seen); sock.on('gpi_event', seen);
 } else {
   setInterval(refresh, 3000);
 }
 window.addEventListener('hashchange', () => { const p = location.hash.slice(1); if (p !== S.page) go(p); });
-go(location.hash.slice(1) || 'dashboard');
+go(location.hash.slice(1) || 'dashboard').then(async () => {     // tell the user at once if the tags go to another program
+  if (!creds().ip || S.page === 'reader') return;
+  try {
+    const m = (await api('/api/mqtt')).settings;
+    if (!ownBroker(m)) askTakeover((await post('/api/reader/settings', { ...creds(), action: 'check' })).route);
+  } catch (e) { /* the reader is off: the chip in the top bar says so */ }
+});
 </script>
 </body>
 </html>

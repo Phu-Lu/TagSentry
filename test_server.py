@@ -64,6 +64,8 @@ csv_text = c.get("/api/events.csv").data.decode()
 assert csv_text.splitlines()[0].startswith("ts,epc") and "E2803" in csv_text
 assert c.get("/api/orders").get_json()[0]["status"] == "DISCREPANCY"
 assert post("/api/settings", min_rssi=-70).get_json()["min_rssi"] == -70
-assert c.get("/").status_code == 200
+page = c.get("/")
+assert page.status_code == 200 and b'src="http' not in page.data, "the page must work without internet"
+assert b"Socket.IO v4" in c.get("/socket.io.min.js").data
 assert c.post("/rfid", data="not json").status_code == 400
 print("all server tests passed")

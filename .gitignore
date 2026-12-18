@@ -1,0 +1,10 @@
+# Your data: assets, reads, settings and possibly a broker password
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Local copies and caches
+backup_*/
+*.zip
+__pycache__/
