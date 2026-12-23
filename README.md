@@ -10,17 +10,15 @@ registered on screen from real tags during the demo.
 
 Needs Windows, Python 3 and a browser. Nothing loads from the internet while it runs, so a demo works offline.
 
-```powershell
-pip install -r requirements.txt
-python server.py
-```
-
-1. Open `http://localhost:7500`.
+1. Double-click **Add desktop icon.bat** once, then start TagSentry with its icon on the desktop. It opens in the browser by
+   itself. (Without the icon: double-click `TagSentry.bat`.) The first start on a PC installs the Python packages, which
+   needs the internet once. To stop, close the TagSentry window in the taskbar. By hand: `pip install -r requirements.txt`,
+   then `python server.py` and open `http://localhost:7500`.
 2. Open **Reader** in the menu and enter the reader's IP and admin password. They are kept in this browser.
 3. Press **Apply** when asked "Send this reader to TagSentry?". The reader connects in under a minute.
 4. Open **Gate Portal**, press **Start reader** and present a tag.
 
-Allow Python and Mosquitto through the Windows firewall when asked. Another port: `python server.py --port 7600`, or set
+Allow Python and Mosquitto through the Windows firewall when asked. Another port: `TagSentry.bat --port 7600`, or set
 `TAGSENTRY_PORT`. The data is in `gate_demo.db` next to the server (another place: set `GATE_DB`); it is created on the first
 start, and deleting it starts fresh.
 
@@ -34,6 +32,7 @@ start, and deleting it starts fresh.
 | `broker.py`, `mosquitto/`, `tagsentry.conf` | Built-in MQTT broker (Eclipse Mosquitto, its licenses are in the folder) |
 | `reader_setup.py` | Reads and writes the reader's connections and settings |
 | `index.html`, `socket.io.min.js` | The whole web UI |
+| `TagSentry.bat`, `Add desktop icon.bat`, `tagsentry.ico` | Start with a double-click; put the icon on the desktop |
 | `test_*.py` | Tests. They use a temporary database and a simulated reader, never `gate_demo.db` or a real reader |
 | `UI_LAYOUT.md` | Screen-by-screen layout |
 | `Directionality_1.0.0.deb` | Data App for the reader that works out In / Out |

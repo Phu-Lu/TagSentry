@@ -12,9 +12,11 @@ import math
 import os
 import re
 import socket
+import sys
 import sqlite3
 import threading
 import time
+import webbrowser
 from collections import deque
 from datetime import datetime
 from functools import wraps
@@ -1591,10 +1593,35 @@ def lan_ip():
         return "<YOUR_PC_IP>"
 
 
+def is_running(port):
+    """True if TagSentry (not some other program) already answers on this port of this PC."""
+    try:
+        d = requests.get(f"http://127.0.0.1:{port}/api/state", timeout=3).json()
+        return isinstance(d, dict) and "mqtt" in d and "reader" in d
+    except (requests.RequestException, ValueError):
+        return False
+
+
+def open_when_ready(port):
+    for _ in range(60):
+        if is_running(port):
+            webbrowser.open(f"http://localhost:{port}")
+            return
+        time.sleep(0.5)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="TagSentry: RFID gate control demo")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT, help=f"port to listen on (default {DEFAULT_PORT})")
-    port = parser.parse_args().port
+    parser.add_argument("--open", action="store_true", help="open the browser; if TagSentry already runs, only do that")
+    args = parser.parse_args()
+    port = args.port
+    if args.open:
+        if is_running(port):
+            print("TagSentry is already running. Opening it in the browser.")
+            webbrowser.open(f"http://localhost:{port}")
+            sys.exit(0)
+        threading.Thread(target=open_when_ready, args=(port,), daemon=True).start()
     db.init_db()
     ip = lan_ip()
     print("=" * 56)
